@@ -15,16 +15,16 @@ São precisos cerca de **30–45 minutos**. Não é preciso saber programar: bas
 | GitHub (já tem: `vitort2t/repo-ex`) | Guardar o código | Grátis |
 | [Supabase](https://supabase.com) | Base de dados, contas, ficheiros, sincronização | Grátis (plano Free) |
 | [Vercel](https://vercel.com) | Publicar a aplicação num endereço próprio | Grátis (plano Hobby) |
-| [Anthropic Console](https://console.anthropic.com) | Leitura automática de faturas | Pago por utilização (cêntimos por fatura) |
+| [Anthropic Console](https://console.anthropic.com) | *Opcional:* leitura de faturas com IA | Pago por utilização — **não é necessário** (há leitura gratuita no telemóvel) |
 
-A leitura de faturas é **opcional**: sem a chave da Anthropic, a aplicação funciona na mesma e os dados das faturas introduzem-se à mão no ecrã de revisão.
+**Tudo funciona a custo zero**: a leitura de faturas por fotografia e as notificações no telemóvel são gratuitas. A chave da Anthropic é só uma opção futura.
 
 ---
 
 ## 1. Criar o projeto Supabase
 
 1. Entre em <https://supabase.com/dashboard> → **New project**.
-2. Nome: `casa-em-stock`. Região: **West EU (Ireland)** ou **Central EU (Frankfurt)** — fica perto de Portugal.
+2. Nome: `lar`. Região: **West EU (Ireland)** ou **Central EU (Frankfurt)** — fica perto de Portugal.
 3. Defina uma *Database password* forte e **guarde-a** num gestor de palavras-passe.
 4. Aguarde 1–2 minutos até o projeto ficar pronto.
 
@@ -38,6 +38,7 @@ A leitura de faturas é **opcional**: sem a chave da Anthropic, a aplicação fu
    - `supabase/migrations/20261123000002_logic.sql`
    - `supabase/migrations/20261123000003_security.sql`
    - `supabase/migrations/20261124000001_finance.sql` (módulo financeiro)
+   - `supabase/migrations/20261129000001_push_local_receipts.sql` (notificações e leitura de faturas no telemóvel)
 4. Cada execução deve terminar com "Success. No rows returned".
 
 **Opção B — com a linha de comandos do Supabase:**
@@ -59,8 +60,8 @@ No Supabase → **Authentication**:
 
 1. **Sign In / Providers → Email**: ativo. Mantenha **Confirm email** ligado (recomendado).
 2. **URL Configuration**:
-   - *Site URL*: o endereço final da aplicação (ex.: `https://casa-em-stock.vercel.app`). Pode voltar aqui depois do passo 6.
-   - *Redirect URLs*: adicione `https://casa-em-stock.vercel.app/**` e, para testes locais, `http://localhost:5173/**`.
+   - *Site URL*: o endereço final da aplicação (ex.: `https://lar-casa.vercel.app`). Pode voltar aqui depois do passo 6.
+   - *Redirect URLs*: adicione `https://lar-casa.vercel.app/**` e, para testes locais, `http://localhost:5173/**`.
 3. (Opcional) **Emails → Templates**: traduza os e-mails de confirmação e recuperação para português.
 4. Nota: o envio de e-mails incluído no Supabase tem um limite baixo por hora. Para duas pessoas chega;
    se precisar de mais, configure um SMTP próprio em **Authentication → Emails → SMTP Settings**.
@@ -75,7 +76,19 @@ No Supabase → **Project Settings → API** (ou **Data API**), copie:
 Estas duas chaves são públicas por natureza (vão para o browser); os dados estão protegidos pelas regras RLS.
 **Nunca** use a `service_role` key no frontend nem a coloque no Vercel.
 
-## 5. Configurar a leitura de faturas (opcional, recomendado)
+## 5. Leitura de faturas
+
+**Por omissão é gratuita e não precisa de configuração:** ao fotografar um talão, o telemóvel lê o **código QR** da fatura
+(NIF da loja, data, total e ATCUD — dados oficiais e exatos) e o **texto do talão** (OCR em português, no próprio telemóvel)
+para sugerir os artigos. Tudo aparece na página de revisão para confirmar ou corrigir. A fotografia não é enviada a nenhum serviço
+para ser lida; só são descarregados uma vez os ficheiros do leitor de texto (cerca de 10 MB, ficam guardados).
+
+Dicas para melhores resultados: talão inteiro, direito, com boa luz, sem dobras e com o código QR visível.
+Em modo gratuito, faturas em PDF ficam anexadas e os dados escrevem-se à mão (ou fotografe o talão).
+
+### 5.1 (Opcional, pago por utilização) Leitura com IA no servidor
+
+Mais precisa em talões difíceis e lê PDFs. Só se um dia quiserem: no Vercel defina `VITE_RECEIPT_READER=ai` e configure:
 
 1. Em <https://console.anthropic.com> crie uma conta, adicione um método de pagamento e crie uma **API key**.
    Defina um limite mensal de gastos (ex.: 5 €) em *Billing → Limits*.
@@ -84,7 +97,7 @@ Estas duas chaves são públicas por natureza (vão para o browser); os dados es
 ```bash
 supabase link --project-ref <REF_DO_PROJETO>
 supabase secrets set ANTHROPIC_API_KEY=sk-ant-...            # a sua chave — fica só no servidor
-supabase secrets set ALLOWED_ORIGINS=https://casa-em-stock.vercel.app
+supabase secrets set ALLOWED_ORIGINS=https://lar-casa.vercel.app
 # opcional: escolher outro modelo (por omissão: claude-opus-5-5)
 # supabase secrets set RECEIPT_AI_MODEL=claude-haiku-5-5
 supabase functions deploy parse-receipt
@@ -97,6 +110,35 @@ A chave fica guardada nos segredos da Edge Function e nunca chega ao telemóvel.
 Para mudar de fornecedor de IA no futuro, basta implementar outro `ReceiptParser` em
 `supabase/functions/parse-receipt/parser.ts` e definir `RECEIPT_AI_PROVIDER`.
 
+## 5.2 Notificações no telemóvel (gratuitas)
+
+Avisos de stock em falta, validades, orçamento e pagamentos a vencer chegam ao telemóvel mesmo com a app fechada.
+No iPhone exigem **iOS 16.4 ou superior** e o LAR. **adicionado ao ecrã principal** (passo 8).
+
+1. Num computador com Node.js, gere as chaves (uma única vez):
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+   Fica com uma *Public Key* e uma *Private Key*. Invente também um segredo longo (ex.: 40 letras e números ao acaso).
+2. Guarde as chaves no servidor e publique a função de envio:
+   ```bash
+   supabase secrets set VAPID_PUBLIC_KEY=<Public Key> VAPID_PRIVATE_KEY=<Private Key> \
+     VAPID_SUBJECT=https://lar-casa.vercel.app PUSH_SECRET=<segredo>
+   supabase functions deploy send-push --no-verify-jwt
+   ```
+   (`--no-verify-jwt` porque quem chama esta função é a base de dados, autenticada pelo segredo.)
+3. No Supabase › **Database › Extensions**, confirme que **pg_net** está ativa. Depois, no **SQL Editor**:
+   ```sql
+   insert into private.app_config(key, value) values
+     ('push_function_url', 'https://<REF_DO_PROJETO>.supabase.co/functions/v1/send-push'),
+     ('push_secret', '<o mesmo segredo>')
+   on conflict (key) do update set value = excluded.value;
+   ```
+4. No Vercel, acrescente a variável `VITE_VAPID_PUBLIC_KEY` = *Public Key* e volte a publicar (**Deployments › Redeploy**).
+5. Em cada telemóvel: abra o LAR. **a partir do ícone do ecrã principal** › **Mais › A minha conta › Ativar notificações** › Permitir.
+
+A chave privada e o segredo ficam só no servidor; a chave pública não é secreta.
+
 ## 6. Publicar no Vercel
 
 1. Entre em <https://vercel.com> com a conta do GitHub → **Add New… → Project** → importe `vitort2t/repo-ex`.
@@ -104,7 +146,8 @@ Para mudar de fornecedor de IA no futuro, basta implementar outro `ReceiptParser
 3. **Environment Variables**:
    - `VITE_SUPABASE_URL` = Project URL do passo 4
    - `VITE_SUPABASE_ANON_KEY` = anon key do passo 4
-4. **Deploy**. Em ~1 minuto recebe um endereço do tipo `https://casa-em-stock.vercel.app`.
+   - `VITE_VAPID_PUBLIC_KEY` = chave pública das notificações (passo 5.2; pode acrescentar depois)
+4. **Deploy**. Em ~1 minuto recebe um endereço do tipo `https://lar-casa.vercel.app`.
 5. Para o **link definitivo**: em *Settings → Domains* pode mudar o nome do subdomínio `.vercel.app` (grátis)
    ou ligar um domínio próprio (ex.: `casaemstock.pt`, ~10–15 €/ano no registador).
 6. Volte ao passo 3 e confirme que *Site URL* e *Redirect URLs* usam este endereço final.

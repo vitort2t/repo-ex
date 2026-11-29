@@ -36,6 +36,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: '/index.html',
+        importScripts: ['push-sw.js'],
         // Os dados vêm do Supabase e ficam em cache no IndexedDB (TanStack Query) — não no service worker.
         runtimeCaching: [],
       },

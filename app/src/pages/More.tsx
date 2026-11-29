@@ -24,7 +24,7 @@ export default function More() {
         <div className="card divide-y divide-line/70">
           <Item to="/mais/casa" icon={<Home size={18} />} label={household.name} sub="Membros e convites" />
           <Item to="/mais/conta" icon={<User size={18} />} label={profile?.display_name || 'A minha conta'} sub={profile?.email ?? undefined} />
-          <Item to="/notificacoes" icon={<Bell size={18} />} label="Notificações" />
+          <Item to="/notificacoes" icon={<Bell size={18} />} label="Notificações" sub="Avisos e notificações no telemóvel" />
         </div>
         <div className="card divide-y divide-line/70">
           <Item to="/faturas/nova" icon={<Receipt size={18} />} label="Faturas" sub="Adicionar e concluir faturas" />

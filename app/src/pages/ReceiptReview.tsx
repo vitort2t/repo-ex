@@ -244,6 +244,13 @@ export default function ReceiptReview() {
           </div>
         ) : null}
 
+        {(parsed as { ocr_text?: string } | null)?.ocr_text && (
+          <details className="card px-4 py-3 text-sm">
+            <summary className="cursor-pointer text-ink-soft font-medium">Texto lido pelo telemóvel</summary>
+            <pre className="mt-2 whitespace-pre-wrap text-xs text-ink-muted font-mono max-h-64 overflow-y-auto">{(parsed as { ocr_text?: string }).ocr_text}</pre>
+          </details>
+        )}
+
         {dups.length > 0 && (
           <div className="card p-4 bg-alert-bg/50 border-alert/30 space-y-2">
             <p className="text-sm font-semibold text-alert-ink flex items-center gap-2"><AlertTriangle size={16} />{dups.some((d) => d.match === 'document') ? 'Esta fatura já foi registada' : 'Possível compra repetida'}</p>

@@ -7,6 +7,7 @@ import { keys, useNotifications } from '@/hooks/data'
 import { supabase } from '@/lib/supabase'
 import { relativeDay } from '@/lib/format'
 import { EmptyState, Page, PageHeader, cx } from '@/components/ui'
+import { PushToggle } from '@/components/PushToggle'
 
 const ICON: Record<string, typeof Bell> = { low_stock: AlertTriangle, out_of_stock: PackageX, expiry: CalendarClock, budget: PiggyBank, bill: Receipt }
 
@@ -30,6 +31,7 @@ export default function Notifications() {
     <>
       <PageHeader title="Notificações" back />
       <Page>
+        <PushToggle compact />
         {list.length === 0 ? <EmptyState icon={<Bell />} title="Sem notificações" text="Aqui aparecem os avisos de stock baixo, validades e orçamento." /> : (
           <div className="card divide-y divide-line/70">
             {list.map((n) => { const I = ICON[n.kind] ?? Bell; return (

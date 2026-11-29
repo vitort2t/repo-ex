@@ -6,7 +6,8 @@
 |---|---|---|
 | Base de dados — inventário (44 verificações + 18 recusas) | `supabase/tests/run.sh` (PostgreSQL local) | Contas e perfis, casa, convites, permissões, movimentos, idempotência, stock negativo, lista automática, notificações, isolamento entre casas, confirmação de faturas, duplicados, orçamento, anulação, correção, validades (FEFO) |
 | Base de dados — finanças (47 verificações + 11 recusas) | `supabase/tests/run.sh` | Regras contabilísticas, transferências e poupança, cartão de crédito, Heitor (câmbio guardado), faturas sem duplicar, recorrências, orçamentos e alertas, objetivos, importação e duplicados, isolamento entre casas |
-| Unitários (41) | `cd app && npm test` | Períodos e estatísticas por supermercado, associação de artigos ao inventário, saneamento do resultado da IA, conciliação, quantidade sugerida, CSV |
+| Base de dados — faturas no telemóvel e push (10 verificações + 5 recusas) | `supabase/tests/run.sh` | Gravação da leitura local, NIF→loja, subscrições, envio disparado por cada notificação |
+| Unitários (52) | `cd app && npm test` | Períodos e estatísticas por supermercado, associação de artigos ao inventário, saneamento do resultado da IA, conciliação, quantidade sugerida, CSV |
 | Renderização | build de produção + Playwright com backend simulado | Todos os ecrãs principais renderizam em iPhone 14 sem erros de JavaScript |
 
 ## Os 20 testes obrigatórios — estado
@@ -23,8 +24,8 @@ Legenda: ✅ verificado nesta entrega · 🟡 lógica verificada; falta confirma
 | 6 | Registar uma saída | ✅ | Com motivo, data, utilizador |
 | 7 | Confirmar sincronização | 🟡 | Dados partilhados e consistentes (BD); tempo real entre dois telemóveis só testável com o projeto Supabase ativo |
 | 8 | Adicionar produtos à lista de compras | ✅ | Automática (mínimo/esgotado) e manual |
-| 9 | Importar fatura em PDF | ⏳ | Fluxo implementado; requer chave Anthropic e uma fatura real |
-| 10 | Importar fotografia de fatura | ⏳ | Idem; a imagem é reduzida no telemóvel antes do envio |
+| 9 | Importar fatura em PDF | 🟡 | Modo gratuito: o PDF fica anexado e os dados escrevem-se à mão; leitura de PDF só com a IA opcional |
+| 10 | Importar fotografia de fatura | ✅ simulado / ⏳ real | Leitura gratuita no navegador (QR + OCR) testada de ponta a ponta com uma foto inclinada e desfocada: 5/5 artigos e total exato. Falta experimentar com talões reais |
 | 11 | Corrigir os dados extraídos | 🟡 | Ecrã de revisão verificado com dados simulados |
 | 12 | Confirmar a compra | ✅ | Transação única |
 | 13 | Verificar atualização do stock | ✅ | |
@@ -65,3 +66,12 @@ Legenda: ✅ verificado nesta entrega · 🟡 lógica verificada; falta confirma
 | Importação PDF | ⏳ requer a chave da IA e um extrato real |
 | Relatórios Excel / PDF | 🟡 implementados; confirmar no dispositivo |
 | Tempo real entre os dois telemóveis | ⏳ requer o projeto Supabase ativo |
+
+## Notificações no telemóvel
+
+| Verificação | Estado |
+|---|---|
+| Subscrição guardada sem duplicados, só visível ao próprio | ✅ BD |
+| Cada notificação nova dispara a função de envio (com segredo) | ✅ BD (pg_net simulado) |
+| Envio Web Push cifrado com assinatura VAPID e remoção de subscrições expiradas | ✅ biblioteca real, endpoint local |
+| Receção no iPhone/Android | ⏳ requer o projeto publicado e as chaves VAPID |

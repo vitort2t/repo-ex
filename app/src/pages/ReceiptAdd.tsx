@@ -3,15 +3,16 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useHousehold } from '@/hooks/auth'
-import { keys, useReceipts } from '@/hooks/data'
+import { keys, useProducts, useReceipts } from '@/hooks/data'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { compressImage, sha256 } from '@/lib/files'
 import { fmtDate, money, relativeDay } from '@/lib/format'
 import type { Receipt } from '@/lib/types'
-import { Badge, Page, PageHeader, Spinner, useConfirm, useToast } from '@/components/ui'
+import { Badge, Page, PageHeader, ProgressBar, Spinner, useConfirm, useToast } from '@/components/ui'
 
 type Step = null | 'hash' | 'upload' | 'reading'
+const READER = (import.meta.env.VITE_RECEIPT_READER as string | undefined) === 'ai' ? 'ai' : 'local'
 
 export const STATUS_LABEL: Record<string, { label: string; tone: 'neutral' | 'ok' | 'warn' | 'alert' }> = {
   uploaded: { label: 'Por ler', tone: 'neutral' },
@@ -40,6 +41,8 @@ export default function ReceiptAdd() {
   const confirm = useConfirm()
   const { data: pending = [] } = useReceipts()
   const [step, setStep] = useState<Step>(null)
+  const [progress, setProgress] = useState<{ pct: number; stage: string } | null>(null)
+  const { data: products = [] } = useProducts()
   const camera = useRef<HTMLInputElement>(null)
   const gallery = useRef<HTMLInputElement>(null)
   const pdf = useRef<HTMLInputElement>(null)
@@ -81,12 +84,31 @@ export default function ReceiptAdd() {
       if (insErr) throw insErr
       qc.invalidateQueries({ queryKey: keys.receipts(hid) })
       setStep('reading')
-      const res = await parseReceipt(id)
-      if (!res.ok) toast(res.code === 'AI_NOT_CONFIGURED' ? 'Leitura automática indisponível: introduza os dados manualmente.' : res.message, 'alert')
+      let aiOk = false
+      if (READER === 'ai') {
+        const res = await parseReceipt(id)
+        aiOk = res.ok
+        if (!res.ok && (isPdf || res.code !== 'AI_NOT_CONFIGURED')) toast(res.message, 'alert')
+      }
+      if (!aiOk && !isPdf) {
+        // Leitura gratuita no telemóvel (QR + OCR)
+        try {
+          const { readReceiptLocally } = await import('@/lib/localReceipt')
+          const { data: nifs } = await supabase.from('store_nifs').select('nif, store_name').eq('household_id', hid)
+          const parsed = await readReceiptLocally(blob, products.filter((p) => !p.archived).map((p) => ({ id: p.id, name: p.name, brand: p.brand, aliases: p.aliases })),
+            new Map((nifs ?? []).map((n: { nif: string; store_name: string }) => [n.nif, n.store_name])), (pct, stage) => setProgress({ pct, stage }))
+          const { error } = await supabase.rpc('save_receipt_parse', { p_receipt_id: id, p_parsed: parsed })
+          if (error) throw error
+        } catch (err) {
+          toast(`Não foi possível ler a fotografia (${friendlyError(err)}). Introduza os dados à mão.`, 'alert')
+        }
+      } else if (!aiOk && isPdf) {
+        toast('No modo gratuito, os PDF ficam anexados e os dados introduzem-se à mão. Dica: fotografe o talão.', 'info')
+      }
       nav(`/faturas/${id}`, { replace: true })
     } catch (e) {
       toast(String((e as Error)?.message).includes('duplicate') ? 'Esta fatura já foi importada.' : friendlyError(e), 'alert')
-    } finally { setStep(null) }
+    } finally { setStep(null); setProgress(null) }
   }
 
   const resumable = pending.filter((r) => r.status !== 'confirmed')
@@ -100,14 +122,15 @@ export default function ReceiptAdd() {
             <Spinner size={36} />
             <div>
               <p className="font-semibold text-lg">{step === 'reading' ? 'A ler a fatura…' : step === 'upload' ? 'A enviar…' : 'A verificar…'}</p>
-              <p className="text-sm text-ink-muted mt-1">{step === 'reading' ? 'Pode demorar até um minuto. Não feche a aplicação.' : 'Um momento.'}</p>
+              <p className="text-sm text-ink-muted mt-1">{progress?.stage ?? (step === 'reading' ? 'Pode demorar até um minuto. Não feche a aplicação.' : 'Um momento.')}</p>
+              {progress && <div className="mt-3 w-56 mx-auto"><ProgressBar value={progress.pct / 100} tone="ok" /></div>}
             </div>
           </div>
         ) : (
           <div className="space-y-3">
             <button className="card w-full p-5 flex items-center gap-4 text-left active:scale-[.99] transition" onClick={() => camera.current?.click()}>
               <span className="h-12 w-12 rounded-2xl bg-navy-600 text-white grid place-items-center"><Camera size={24} /></span>
-              <span className="flex-1"><b className="block text-[17px]">Fotografar fatura</b><span className="text-sm text-ink-muted">Fotografe o talão inteiro, com boa luz</span></span>
+              <span className="flex-1"><b className="block text-[17px]">Fotografar fatura</b><span className="text-sm text-ink-muted">Talão inteiro, direito, com boa luz e o código QR visível</span></span>
             </button>
             <button className="card w-full p-5 flex items-center gap-4 text-left active:scale-[.99] transition" onClick={() => gallery.current?.click()}>
               <span className="h-12 w-12 rounded-2xl bg-champagne grid place-items-center"><ImageIcon size={24} /></span>
@@ -115,7 +138,7 @@ export default function ReceiptAdd() {
             </button>
             <button className="card w-full p-5 flex items-center gap-4 text-left active:scale-[.99] transition" onClick={() => pdf.current?.click()}>
               <span className="h-12 w-12 rounded-2xl bg-champagne grid place-items-center"><FileText size={24} /></span>
-              <span className="flex-1"><b className="block text-[17px]">Anexar ficheiro PDF</b><span className="text-sm text-ink-muted">Fatura recebida por e-mail ou na app da loja</span></span>
+              <span className="flex-1"><b className="block text-[17px]">Anexar ficheiro PDF</b><span className="text-sm text-ink-muted">{READER === 'ai' ? 'Fatura recebida por e-mail ou na app da loja' : 'Fica anexado; os dados introduzem-se à mão'}</span></span>
             </button>
             <Link to="/faturas/manual" className="flex items-center gap-3 px-2 py-3 text-ink-soft">
               <PenLine size={18} /><span className="flex-1 text-sm font-medium">Registar compra sem fatura</span><ChevronRight size={18} />

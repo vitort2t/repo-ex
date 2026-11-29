@@ -32,7 +32,12 @@ Logótipo oficial: casa em contorno linear com abertura no canto inferior esquer
 | Offline | TanStack Query persistido em IndexedDB + fila de operações | Consulta sem internet; movimentos sincronizados depois |
 | Alojamento | Vercel (estático) | Grátis, HTTPS, publicação automática a partir do GitHub |
 
-**Leitura de faturas sem OCR separado:** o modelo lê diretamente a imagem/PDF (visão), o que é mais fiável em
+**Leitura de faturas gratuita (por omissão):** no telemóvel, `jsQR` lê o código QR obrigatório das faturas portuguesas
+(Portaria 195/2020: NIF, data, total, ATCUD) e `tesseract.js` faz OCR em português do talão; `app/src/lib/receiptText.ts`
+interpreta o texto (quantidades, pesos, descontos, formato Mercadona) e o QR prevalece sobre o texto. O resultado é guardado com
+`save_receipt_parse` e segue a mesma revisão. O NIF de cada loja é aprendido ao confirmar (`store_nifs`).
+
+**Leitura com IA (opcional):**  o modelo lê diretamente a imagem/PDF (visão), o que é mais fiável em
 talões térmicos do que OCR + interpretação em dois passos. O resultado passa sempre por validação determinística
 (`supabase/functions/_shared/receipt-logic.ts`): IDs de produtos inventados são ignorados, preços unitários
 incoerentes geram aviso, nada é estimado, e os totais são conciliados.
@@ -130,14 +135,13 @@ Saldos: **real** (saldo inicial + realizados), **disponível** (contas à ordem 
 |---|---|---|
 | Supabase | Free (500 MB BD, 1 GB ficheiros) | 0 € — suficiente para anos de uso por 2 pessoas. Pro 25 $/mês se quiser cópias diárias automáticas e sem pausa por inatividade |
 | Vercel | Hobby (uso pessoal) | 0 € |
-| Anthropic API | por utilização | Com `claude-opus-5-5` (4 $/M tokens entrada, 20 $/M saída): ~0,03–0,10 € por fatura → **~0,50–1,50 €/mês** com 15 faturas. Com `claude-haiku-5-5` o custo é muito menor, com leitura possivelmente menos fiável |
+| Anthropic API | opcional — não usada por omissão | Com `claude-opus-5-5` (4 $/M tokens entrada, 20 $/M saída): ~0,03–0,10 € por fatura → **~0,50–1,50 €/mês** com 15 faturas. Com `claude-haiku-5-5` o custo é muito menor, com leitura possivelmente menos fiável |
 | Domínio próprio | opcional | ~10–15 €/ano |
 
 ## Limitações conhecidas
 
 - **Relatórios PDF** usam a impressão do sistema (“Guardar como PDF”), com layout de impressão próprio.
 - **Acesso bancário direto** não existe (exigiria integração oficial e consentimento); usa-se a importação de extratos.
-- **Notificações push** nos telemóveis não estão implementadas nesta versão (as notificações internas estão).
-  No iPhone exigem iOS 16.4+, app instalada no ecrã inicial e um serviço de envio (Web Push com chaves VAPID) — é a próxima evolução natural.
+- **Notificações push**: Web Push (gratuito). Cada notificação nova dispara, via `pg_net`, a Edge Function `send-push` (autenticada por segredo), que envia para os dispositivos subscritos (`push_subscriptions`). No iPhone exige iOS 16.4+ e app no ecrã principal.
 - Os alertas de validade são gerados quando alguém abre a app (não há tarefa agendada no servidor).
 - Uma conta pode pertencer a várias casas na base de dados, mas a interface mostra a casa a que aderiu mais recentemente.

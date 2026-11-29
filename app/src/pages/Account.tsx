@@ -3,6 +3,7 @@ import { useAuth, useHousehold } from '@/hooks/auth'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { Field, Page, PageHeader, Spinner, useToast } from '@/components/ui'
+import { PushToggle } from '@/components/PushToggle'
 
 export default function Account() {
   const { profile, user } = useHousehold()
@@ -30,6 +31,7 @@ export default function Account() {
     <>
       <PageHeader title="A minha conta" subtitle={user.email} back />
       <Page>
+        <PushToggle />
         <div className="card p-4 space-y-3">
           <Field label="Nome"><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <button className="btn-primary w-full" onClick={saveName} disabled={busy === 'name' || !name.trim()}>{busy === 'name' ? <Spinner className="text-white" /> : 'Guardar nome'}</button>
